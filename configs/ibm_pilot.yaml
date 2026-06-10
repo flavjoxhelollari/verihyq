@@ -1,0 +1,49 @@
+# Use this after checkpoints exist. Start with q=2 or q=4 to keep real-device cost low.
+project_name: verihyq_ibm_pilot
+output_dir: /content/drive/MyDrive/verihyq_runs/main_outputs
+data_dir: /content/drive/MyDrive/verihyq_runs/data
+seed_list: [0]
+device: auto
+num_workers: 2
+
+datasets:
+  - name: mnist38
+    display_name: MNIST 3-vs-8 IBM pilot
+    train_subset_per_class: 4000
+    test_subset_per_class: 1000
+
+model:
+  architecture: mlp
+  hidden_dim: 256
+  n_qubits_list: [4]
+  depth_list: [2]
+  angle_scale: 1.57079632679
+
+training:
+  epochs: 20
+  batch_size: 128
+  lr: 0.001
+  weight_decay: 0.0001
+  val_fraction: 0.15
+  early_stop_patience: 5
+  amp: true
+
+verification:
+  n_anchors: 20
+  calibration_fraction: 0.40
+  constant_source: global
+  calibration_fd_radius: 0.10
+  calibration_fd_directions: 8
+  boundary_anchor_pool: 200
+  radii_l2: [0.5]
+  tau_robust: 0.20
+  tau_stability: 0.12
+  tau_reliability: 0.12
+  pgd_steps: 10
+  pgd_restarts: 1
+  random_search_trials: 32
+  integrated_parameter_drift_frac: 0.01
+  reliability_noise_p_ref: 0.0
+  reliability_noise_p_dep: 0.01
+  reliability_shots_default: 4096
+  reliability_repeats: 5

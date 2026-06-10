@@ -1,0 +1,82 @@
+project_name: verihyq_colab_pro
+output_dir: /content/drive/MyDrive/verihyq_runs/main_outputs
+data_dir: /content/drive/MyDrive/verihyq_runs/data
+seed_list: [0, 1, 2, 3, 4]
+device: auto
+num_workers: 2
+
+datasets:
+  - name: mnist38
+    display_name: MNIST 3-vs-8
+    train_subset_per_class: 4000
+    test_subset_per_class: 1000
+  - name: mnist358
+    display_name: MNIST 3-vs-5-vs-8
+    train_subset_per_class: 3000
+    test_subset_per_class: 800
+  - name: fashion_top_shirt
+    display_name: Fashion-MNIST top-vs-shirt
+    train_subset_per_class: 4000
+    test_subset_per_class: 1000
+  - name: cifar10_catdog
+    display_name: CIFAR-10 cat-vs-dog
+    train_subset_per_class: 3000
+    test_subset_per_class: 1000
+
+model:
+  architecture: mlp
+  hidden_dim: 256
+  n_qubits_list: [4, 8]
+  depth_list: [2, 4]
+  angle_scale: 1.57079632679
+
+training:
+  epochs: 20
+  batch_size: 128
+  lr: 0.001
+  weight_decay: 0.0001
+  val_fraction: 0.15
+  early_stop_patience: 5
+  amp: true
+
+verification:
+  n_anchors: 100
+  calibration_fraction: 0.40
+  constant_source: global
+  calibration_fd_radius: 0.10
+  calibration_fd_directions: 8
+  boundary_anchor_pool: 1000
+  radii_l2: [0.5, 1.0, 1.5, 2.0]
+  tau_robust: 0.20
+  tau_stability: 0.12
+  tau_reliability: 0.12
+  pgd_steps: 40
+  pgd_restarts: 3
+  random_search_trials: 128
+  parameter_drift_fracs: [0.0, 0.001, 0.003, 0.01, 0.03]
+  integrated_parameter_drift_frac: 0.01
+  reliability_noise_p_ref: 0.0
+  reliability_noise_p_dep: 0.01
+  reliability_shots_default: 8192
+  reliability_repeats: 20
+
+crossing:
+  n_anchors: 100
+  parameter_drift_fracs: [0.0, 0.001, 0.003, 0.01, 0.03]
+  noise_p_ref: 0.0
+  noise_p_values: [0.0, 0.001, 0.005, 0.01, 0.02, 0.05]
+  shots: 8192
+  readout_error: 0.0
+  # Empirical thresholds used only to label the crossing-grid figure.
+  # Keep these fixed and report them in the caption.
+  tau_stability_empirical: 0.005
+  tau_reliability_empirical: 0.005
+
+reliability_sweep:
+  shots: [128, 512, 2048, 8192, 32768]
+  noise_p_ref: 0.0
+  noise_p_values: [0.0, 0.001, 0.005, 0.01, 0.02, 0.05]
+  readout_error_values: [0.0, 0.01, 0.03, 0.05]
+  n_anchors: 100
+  repeats: 20
+  tau_reliability: 0.12

@@ -1,0 +1,94 @@
+project_name: verihyq_colab_smoke
+output_dir: outputs_smoke
+data_dir: ./data
+seed_list: [0]
+device: auto
+num_workers: 0
+
+datasets:
+  - name: synthetic_binary
+    display_name: Synthetic binary smoke
+    family: synthetic
+    num_classes: 2
+    input_dim: 16
+    train_subset_per_class: 64
+    test_subset_per_class: 32
+    noise: 0.15
+  - name: synthetic_k3
+    display_name: Synthetic 3-class smoke
+    family: synthetic
+    num_classes: 3
+    input_dim: 16
+    train_subset_per_class: 64
+    test_subset_per_class: 32
+    noise: 0.15
+
+model:
+  architecture: mlp
+  hidden_dim: 32
+  n_qubits_list: [2]
+  depth_list: [1]
+  angle_scale: 1.57079632679
+
+training:
+  epochs: 2
+  batch_size: 32
+  lr: 0.003
+  weight_decay: 0.0001
+  val_fraction: 0.20
+  early_stop_patience: 2
+  amp: false
+
+verification:
+  n_anchors: 8
+  calibration_fraction: 0.40
+  constant_source: global
+  calibration_fd_radius: 0.10
+  calibration_fd_directions: 8
+  boundary_anchor_pool: 32
+  radii_l2: [0.10]
+  tau_robust: 0.50
+  tau_stability: 0.50
+  tau_reliability: 0.50
+  pgd_steps: 2
+  pgd_restarts: 1
+  random_search_trials: 4
+  parameter_drift_fracs: [0.0, 0.01]
+  integrated_parameter_drift_frac: 0.01
+  reliability_noise_p_ref: 0.0
+  reliability_noise_p_dep: 0.02
+  reliability_shots_default: 128
+  reliability_repeats: 2
+  # v2 constants
+  encoder_mode: pure_state_tight
+  softmax_mode: tight
+  shot_bound_mode: hoeffding
+  reliability_beta: 0.001
+  reliability_readout_error: 0.0
+  certified_radius_taus: [0.05, 0.10, 0.20]
+
+crossing:
+  n_anchors: 8
+  parameter_drift_fracs: [0.0, 0.02]
+  noise_p_ref: 0.0
+  noise_p_values: [0.0, 0.05]
+  shots: 128
+  readout_error: 0.0
+  tau_stability_empirical: 0.0001
+  tau_reliability_empirical: 0.0001
+
+reliability_sweep:
+  shots: [64, 128]
+  noise_p_ref: 0.0
+  noise_p_values: [0.0, 0.05]
+  readout_error_values: [0.0]
+  n_anchors: 8
+  repeats: 2
+  tau_reliability: 0.50
+  shot_bound_mode: hoeffding
+  beta: 0.001
+
+alpha_sweep:
+  alphas: [0.5, 1.0, 1.5707963]
+  radius_l2: 0.10
+  tau_robust: 0.05

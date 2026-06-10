@@ -1,0 +1,28 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.backends.legacy:build"
+
+[project]
+name = "verihyq"
+version = "2.0.0"
+description = "VeriHyQ: formal certification of hybrid quantum-classical ML pipelines"
+requires-python = ">=3.9"
+dependencies = [
+    "torch>=2.0",
+    "numpy>=1.24",
+    "pandas>=1.5",
+    "matplotlib>=3.6",
+    "pyyaml>=6.0",
+]
+
+[project.optional-dependencies]
+qiskit = ["qiskit>=1.0", "qiskit-aer>=0.13", "qiskit-ibm-runtime>=0.20"]
+ui = ["streamlit>=1.30"]
+dev = ["pytest>=7.0"]
+
+[project.scripts]
+verihyq = "verihyq.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["verihyq*"]
