@@ -3,8 +3,7 @@
 A certificate stores the derived bound, its clipped/informative value, the
 verdict, the tier-tagged budgets, the constants (with modes and provenance),
 a machine-checkable proof trace (see `verihyq.bounds`), and the certified
-robustness radius. `verihyq.kernel_check` re-verifies the trace
-independently with exact rational arithmetic.
+robustness radius. `verihyq.kernel_check` re-evaluates the stored trace with exact rational arithmetic in a separate Python module.
 """
 from __future__ import annotations
 
@@ -157,6 +156,15 @@ def make_certificate(
     }
     if kind == "robustness":
         notes["legacy_paper_chain_bound"] = legacy_robust_bound(constants, radius_l2)
+        if str(scope) == "local":
+            local_cap = float(constants.get("local_scope_radius_l2", radius_l2))
+            notes["formula_certified_radius_uncapped"] = float(cert_radius)
+            notes["local_radius_cap"] = local_cap
+            notes["certified_radius_semantics"] = (
+                "local L_feature is certified only inside the declared anchor-local ball; "
+                "reported r* is capped by that local scope"
+            )
+            cert_radius = min(float(cert_radius), local_cap)
     if bound is not None and abs(float(bound) - derived) > 1e-9:
         notes["caller_supplied_bound_ignored"] = float(bound)
 

@@ -1,5 +1,4 @@
-"""Independent certificate re-checker (the Python analogue of the paper's
-small proof-checking kernel).
+"""Python arithmetic re-checker for stored VeriHyQ certificates.
 
 This module deliberately does NOT import the bound composer. It re-evaluates
 the proof trace stored inside a certificate with exact rational arithmetic

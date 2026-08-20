@@ -23,6 +23,8 @@ def _add_spec_args(p: argparse.ArgumentParser) -> None:
     p.add_argument("--tau-reliability", type=float, default=0.05)
     p.add_argument("--radius", type=float, default=0.1, help="robustness l2 input radius")
     p.add_argument("--drift-frac", type=float, default=0.01, help="stability parameter drift fraction")
+    p.add_argument("--input-lo", type=float, default=0.0, help="lower bound of the input coordinate domain")
+    p.add_argument("--input-hi", type=float, default=1.0, help="upper bound of the input coordinate domain")
     p.add_argument("--p-ref", type=float, default=0.0, help="reference depolarizing rate")
     p.add_argument("--p-dep", type=float, default=0.01, help="deployed depolarizing rate")
     p.add_argument("--shots", type=int, default=4096)
@@ -31,6 +33,12 @@ def _add_spec_args(p: argparse.ArgumentParser) -> None:
     p.add_argument("--shot-bound-mode", choices=["hoeffding", "categorical"], default="hoeffding")
     p.add_argument("--encoder-mode", choices=["pure_state_tight", "legacy_sqrtd"], default="pure_state_tight")
     p.add_argument("--softmax-mode", choices=["tight", "legacy"], default="tight")
+    p.add_argument("--constant-source", choices=["global", "local"], default="global",
+                   help="feature-map Lipschitz source; 'local' needs --anchors and yields a local-scope robustness certificate")
+    p.add_argument("--anchors", type=str, default=None,
+                   help="path to a .pt tensor [N, ...] of input anchors (enables local constants / empirical tests)")
+    p.add_argument("--empirical", action="store_true",
+                   help="run empirical stress tests when anchors are supplied; verdicts never depend on this")
     p.add_argument("--device", type=str, default="auto")
 
 
@@ -40,9 +48,11 @@ def _spec_from_args(args) -> "ToleranceSpec":
     return ToleranceSpec(
         tau_robust=args.tau_robust, tau_stability=args.tau_stability, tau_reliability=args.tau_reliability,
         radius_l2=args.radius, parameter_drift_frac=args.drift_frac,
+        input_lo=args.input_lo, input_hi=args.input_hi,
         noise_p_ref=args.p_ref, noise_p_dep=args.p_dep, shots=args.shots,
         readout_error=args.readout_error, beta=args.beta, shot_bound_mode=args.shot_bound_mode,
         encoder_mode=args.encoder_mode, softmax_mode=args.softmax_mode,
+        constant_source=getattr(args, "constant_source", "global"),
     )
 
 
@@ -51,7 +61,17 @@ def cmd_check(args) -> int:
     from .report import write_html_report
 
     spec = _spec_from_args(args)
-    result = audit_checkpoint(args.checkpoint, spec, device=args.device, empirical=False)
+    anchors = None
+    anchors_path = getattr(args, "anchors", None)
+    if anchors_path:
+        from .manifest import load_anchor_tensor_file
+        # Coarse safe load here; the audit API validates input_dim/domain after
+        # reading the checkpoint metadata.
+        anchors = load_anchor_tensor_file(anchors_path, strict_domain=False)
+    result = audit_checkpoint(
+        args.checkpoint, spec, device=args.device, anchors_x=anchors,
+        empirical=bool(getattr(args, "empirical", False) and anchors is not None),
+    )
     print(result.summary_table())
     out_dir = Path(args.out_dir)
     audit_path = save_audit(result, out_dir)
@@ -140,7 +160,7 @@ def build_parser() -> argparse.ArgumentParser:
     pr.add_argument("--softmax-mode", choices=["tight", "legacy"], default="tight")
     pr.set_defaults(func=cmd_radius)
 
-    pk = sub.add_parser("recheck", help="independently re-verify stored certificates (proof-checking kernel)")
+    pk = sub.add_parser("recheck", help="re-check stored certificate arithmetic and verdict consistency")
     pk.add_argument("--certificates-dir", required=True)
     pk.add_argument("--json", default=None)
     pk.set_defaults(func=cmd_recheck)

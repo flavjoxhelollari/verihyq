@@ -9,10 +9,8 @@ from typing import Dict, List, Tuple
 import numpy as np
 import pandas as pd
 import torch
-import torch.nn as nn
 
 from .attacks import pgd_max_tv, random_l2_delta_like, random_search_tv, tv_torch
-from .bounds import certified_radius, clip_bound, is_vacuous
 from .certificates import make_certificate, reliability_bound, robust_bound, stability_bound
 from .data import collect_loader_tensors
 from .models import load_checkpoint_model
@@ -130,85 +128,6 @@ def attach_calibration_diagnostics(constants: Dict[str, float], diagnostics: Dic
     return out
 
 
-def _feature_drift_upper(model, pert_model) -> float:
-    """Analytic upper bound on sup_x || angles(x) - angles~(x) ||_2 for the
-    tanh MLP/linear feature map, assuming inputs in [0,1]^n (the loaders
-    clamp to this range) and tanh 1-Lipschitz with |tanh| <= 1.
-
-    Walking the nn.Linear layers in order with weight perturbations DW_l and
-    bias perturbations Db_l:
-
-        Delta_out <= alpha * sum_l ( prod_{k>l} ||W~_k||_2 ) *
-                     ( ||DW_l||_2 * R_l + ||Db_l||_2 )
-
-    where R_l bounds the l2 norm of the layer-l input: sqrt(input_dim) for
-    the first layer ([0,1] inputs) and sqrt(fan_in) after a tanh.
-    """
-    import math as _math
-
-    lin = [m for m in model.feature.net.modules() if isinstance(m, nn.Linear)]
-    lin2 = [m for m in pert_model.feature.net.modules() if isinstance(m, nn.Linear)]
-    if len(lin) != len(lin2):
-        raise ValueError("feature maps have different layer structure")
-    n_layers = len(lin)
-    # Downstream spectral norms of the perturbed model (the variant's own
-    # Lipschitz factors propagate the upstream discrepancy).
-    down = [1.0] * (n_layers + 1)
-    for k in range(n_layers - 1, -1, -1):
-        from .utils import spectral_norm_matrix as _sn
-        down[k] = down[k + 1] * _sn(lin2[k].weight)
-    total = 0.0
-    for l in range(n_layers):
-        from .utils import spectral_norm_matrix as _sn
-        dW = (lin2[l].weight.detach() - lin[l].weight.detach())
-        db = 0.0
-        if lin[l].bias is not None and lin2[l].bias is not None:
-            db = float((lin2[l].bias.detach() - lin[l].bias.detach()).norm().cpu())
-        fan_in = lin[l].weight.shape[1]
-        r_l = _math.sqrt(float(fan_in))  # [0,1]^n first layer; |tanh|<=1 after
-        total += down[l + 1] * (_sn(dW) * r_l + db)
-    return float(abs(model.cfg.angle_scale) * total)
-
-
-def _pqc_drift_trace_upper(model, pert_model) -> float:
-    """Analytic upper bound on sup_s D_tr(rho_w(s), rho_w~(s)) for the PQC:
-    each single-parameter rotation perturbed by d shifts trace distance by at
-    most |d|/2 (generator bound + unitary invariance), telescoping over all
-    perturbed rotations gives 0.5 * ||Dw||_1."""
-    dw = (pert_model.pqc.weights.detach() - model.pqc.weights.detach()).abs().sum()
-    return float(0.5 * dw.cpu())
-
-
-def _readout_drift_tv_upper(model, pert_model) -> float:
-    """Analytic TV-tier bound for a perturbed linear-softmax head on the same
-    feature vector z with ||z||_inf <= 1 (Z expectations):
-
-        TV <= softmax_tv_factor * ( ||DW||_2 * sqrt(m) + ||Db||_2 ).
-    """
-    import math as _math
-
-    from .utils import spectral_norm_matrix as _sn
-
-    dW = pert_model.readout.weight.detach() - model.readout.weight.detach()
-    db = float((pert_model.readout.bias.detach() - model.readout.bias.detach()).norm().cpu()) if model.readout.bias is not None else 0.0
-    c = model.constants()["softmax_tv_factor"]
-    return float(c * (_sn(dW) * _math.sqrt(float(model.cfg.n_qubits)) + db))
-
-
-def stability_budgets(model, pert_model, frac: float) -> Dict[str, float]:
-    """Tier-tagged certified budgets for the (model, variant) pair."""
-    return {
-        "delta_cl": _feature_drift_upper(model, pert_model),
-        "delta_enc": _pqc_drift_trace_upper(model, pert_model),
-        "delta_noise": 0.0,
-        "delta_z_shot": 0.0,
-        "delta_mr_tv": _readout_drift_tv_upper(model, pert_model),
-        "delta_mr": _readout_drift_tv_upper(model, pert_model),
-        "parameter_drift_frac": float(frac),
-        "interpretation": "stability v2: analytic function-space budgets derived from the realized parameter perturbation",
-    }
-
-
 def perturb_model_parameters(
     model,
     frac: float,
@@ -219,19 +138,33 @@ def perturb_model_parameters(
 ):
     rng = torch.Generator(device=next(model.parameters()).device).manual_seed(int(seed))
     m2 = copy.deepcopy(model)
+    terms = {
+        "delta_cl": 0.0,
+        "delta_enc": 0.0,
+        "delta_noise": 0.0,
+        "delta_mr": 0.0,
+        "parameter_drift_frac": float(frac),
+        "interpretation": "stability: parameter-space/pipeline-variant perturbation terms",
+    }
     with torch.no_grad():
         for name, p in m2.named_parameters():
-            do = (
-                (name.startswith("feature") and include_feature)
-                or (name.startswith("pqc") and include_pqc)
-                or (name.startswith("readout") and include_readout)
-            )
+            do = False
+            term_name = None
+            if name.startswith("feature") and include_feature:
+                do = True
+                term_name = "delta_cl"
+            if name.startswith("pqc") and include_pqc:
+                do = True
+                term_name = "delta_enc"
+            if name.startswith("readout") and include_readout:
+                do = True
+                term_name = "delta_mr"
             if do:
                 noise = torch.randn(p.shape, generator=rng, device=p.device, dtype=p.dtype)
                 scale = float(frac) * p.detach().norm().clamp_min(1e-6) / noise.norm().clamp_min(1e-6)
                 p.add_(scale * noise)
+                terms[term_name] += float((scale * noise).norm().detach().cpu())
     m2.eval()
-    terms = stability_budgets(model, m2, frac)
     return m2, terms
 
 
@@ -299,11 +232,7 @@ def verify_checkpoint(
     cal_x, cal_y, cal_margins = split["calibration"]
     anchors_x, anchors_y, margins = split["evaluation"]
 
-    constants_global = model.constants(
-        noise_eta=1.0,
-        encoder_mode=str(vcfg.get("encoder_mode", "pure_state_tight")),
-        softmax_mode=str(vcfg.get("softmax_mode", "tight")),
-    )
+    constants_global = model.constants(noise_eta=1.0)
     calibration_diagnostics = estimate_calibrated_feature_lipschitz(
         model,
         cal_x,
@@ -337,9 +266,6 @@ def verify_checkpoint(
             float(vcfg.get("reliability_noise_p_ref", 0.0)),
             float(vcfg.get("reliability_noise_p_dep", 0.01)),
             int(vcfg.get("reliability_shots_default", 8192)),
-            readout_error=float(vcfg.get("reliability_readout_error", 0.0)),
-            beta=float(vcfg.get("reliability_beta", 1e-3)),
-            shot_bound_mode=str(vcfg.get("shot_bound_mode", "hoeffding")),
         )
         b_rel = reliability_bound(constants, rel_terms)
         elapsed = time.time() - t0
@@ -371,14 +297,6 @@ def verify_checkpoint(
                 "robust_bound": b_rob,
                 "stability_bound": b_stab,
                 "reliability_bound": b_rel,
-                "robust_bound_clipped": clip_bound(b_rob),
-                "stability_bound_clipped": clip_bound(b_stab),
-                "reliability_bound_clipped": clip_bound(b_rel),
-                "robust_vacuous": is_vacuous(b_rob),
-                "stability_vacuous": is_vacuous(b_stab),
-                "reliability_vacuous": is_vacuous(b_rel),
-                "certified_radius_tau_robust": certified_radius(float(vcfg["tau_robust"]), constants),
-                "reliability_confidence": float(rel_terms.get("confidence", 1.0)),
                 "robust_status": pass_warn_fail(b_rob, float(vcfg["tau_robust"])),
                 "stability_status": pass_warn_fail(b_stab, float(vcfg["tau_stability"])),
                 "reliability_status": pass_warn_fail(b_rel, float(vcfg["tau_reliability"])),
@@ -391,11 +309,7 @@ def verify_checkpoint(
                 ("stability", b_stab, float(vcfg["tau_stability"]), row["stability_tv"], drift_terms),
                 ("reliability", b_rel, float(vcfg["tau_reliability"]), row["reliability_tv"], rel_terms),
             ]:
-                cert = make_certificate(
-                    dataset_name, seed, os.path.basename(ckpt_path), model.cfg.n_qubits, model.cfg.depth,
-                    i, radius, kind, tol, emp, constants, terms,
-                    scope=str(constants.get("L_feature_used_source", "global")),
-                )
+                cert = make_certificate(dataset_name, seed, os.path.basename(ckpt_path), model.cfg.n_qubits, model.cfg.depth, i, radius, kind, bound, tol, emp, constants, terms)
                 save_json(cert.to_dict(), cert_dir / f"anchor{i:04d}_r{radius:.3f}_{kind}.json")
 
         local_df = pd.DataFrame(local_rows_this_radius)
@@ -424,16 +338,6 @@ def verify_checkpoint(
             "robust_bound": b_rob,
             "stability_bound": b_stab,
             "reliability_bound": b_rel,
-            "robust_bound_clipped": clip_bound(b_rob),
-            "stability_bound_clipped": clip_bound(b_stab),
-            "reliability_bound_clipped": clip_bound(b_rel),
-            "robust_vacuous": is_vacuous(b_rob),
-            "stability_vacuous": is_vacuous(b_stab),
-            "reliability_vacuous": is_vacuous(b_rel),
-            "certified_radius_tau_robust": certified_radius(float(vcfg["tau_robust"]), constants),
-            "reliability_confidence": float(rel_terms.get("confidence", 1.0)),
-            "encoder_mode": str(constants.get("encoder_mode", "pure_state_tight")),
-            "softmax_mode": str(constants.get("softmax_mode", "tight")),
             "L_feature_global": float(constants.get("L_feature_global", constants.get("L_feature", 0.0))),
             "L_feature_calibrated_fd_max": float(constants.get("L_feature_calibrated_fd_max", 0.0)),
             "L_feature_used_source": str(constants.get("L_feature_used_source", "global")),

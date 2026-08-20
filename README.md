@@ -1,127 +1,100 @@
-# VeriHyQ Colab Suite
+# VeriHyQ Checker
 
-This is a modular Colab-ready experiment suite for the VeriHyQ formal verification project.
+A pre-deployment certificate checker for frozen hybrid quantum–classical ML checkpoints.
 
-It includes the code needed for the revised paper:
+VeriHyQ reports **three separate properties**:
 
-1. pure robustness, pure stability, pure reliability, and honest integrated-drift branches;
-2. multiclass support with top-1/top-2 boundary anchor selection;
-3. calibration/evaluation anchor splitting, with `A_const` used for diagnostic local-constant estimation;
-4. stability/reliability crossing experiments with both certificate and empirical pass/fail cells;
-5. simulated reliability sweeps with finite-shot and readout-error terms;
-6. Qiskit/Aer/IBM Runtime reliability deployment utilities with QPY artifact export;
-7. paper figures and LaTeX table generation;
-8. small offline synthetic smoke tests.
+- **Robustness:** same pipeline, nearby inputs.
+- **Stability:** same input, nearby pipeline realization.
+- **Reliability:** same input, deployed implementation versus a designated reference.
 
-## Folder location in Colab
+The checker does not retrain the model. It derives certificate bounds from the frozen checkpoint and a user-declared tolerance/envelope, stores a machine-readable proof trace, and runs a second Python arithmetic re-check over that trace.
 
-Copy or unzip this folder to:
+> The Python re-checker is **not** a completed independently verified proof kernel or Isabelle/HOL mechanization. It checks derivation arithmetic and verdict consistency given the supplied side conditions.
+
+## Run the web app
+
+```bash
+python -m venv .venv
+source .venv/bin/activate
+pip install -r requirements.txt
+PYTHONPATH=. streamlit run app/streamlit_app.py
+```
+
+The app includes a tiny deterministic **synthetic demo checkpoint** so the workflow can be tested without uploading a model. The demo is not a paper result or benchmark.
+
+## CLI
+
+```bash
+pip install -e .
+
+verihyq check \
+  --checkpoint /path/to/checkpoint.pt \
+  --tau-robust 0.05 \
+  --tau-stability 0.05 \
+  --tau-reliability 0.05 \
+  --radius 0.02 \
+  --shots 4096
+```
+
+To request a certified local feature-map constant, provide anchors explicitly:
+
+```bash
+verihyq check \
+  --checkpoint /path/to/checkpoint.pt \
+  --constant-source local \
+  --anchors /path/to/anchors.pt \
+  --radius 0.02
+```
+
+Local certificates are scoped to the declared anchor neighborhoods. They can tighten the global feature-map constant, especially at smaller radii, but they do not automatically improve every checkpoint or radius.
+
+## Safe artifact loading
+
+Public checkpoint uploads are intentionally narrow. Legacy `.pt/.pth` files are loaded using `torch.load(..., weights_only=True)` and must match the supported VeriHyQ tensor/metadata schema. Arbitrary Python objects are rejected. Anchor files use the same safe loading path (or NumPy with `allow_pickle=False`).
+
+Do not weaken this behavior in a public deployment.
+
+## Certificate semantics
+
+The user supplies two different things:
+
+1. **Acceptance tolerance** `τ`: the maximum TV movement they are willing to accept.
+2. **Claim envelope**: input radius, parameter drift, deployment noise, shot budget, readout error, and related scope assumptions.
+
+The bound is derived; it is not entered by the user. Empirical PGD/random-search diagnostics, when enabled, are reported as observed lower-bound evidence only and never determine the formal verdict.
+
+A raw TV upper bound `>= 1` is flagged as **vacuous**: valid as an upper bound, but uninformative because TV is itself at most one.
+
+## Streamlit Community Cloud
+
+1. Push this repository to GitHub.
+2. In Streamlit Community Cloud, create an app from the repository.
+3. Set the entrypoint to:
+
+   ```text
+   app/streamlit_app.py
+   ```
+
+4. No secrets are required for the checker itself.
+
+For a public deployment, keep `VERIHYQ_ENABLE_LOCAL_PATHS` unset. The disk-path field is intentionally disabled unless this environment variable is explicitly set to `1` for local development.
+
+## Repository structure
 
 ```text
-/content/drive/MyDrive/verihyq_colab_suite
+app/streamlit_app.py       public UI
+verihyq/checker.py         audit API
+verihyq/certificates.py    certificate construction
+verihyq/bounds.py          bound chains and proof traces
+verihyq/kernel_check.py    Python arithmetic trace re-checker
+verihyq/local_lipschitz.py certified local IBP feature-map bound
+verihyq/manifest.py        safe checkpoint/anchor loading
+verihyq/report.py          standalone HTML report
+verihyq/cli.py             command-line interface
+tests/                     regression and integrity tests
 ```
 
-Then run the cells in `COLAB_CELLS.md`, or use the commands below.
+## Scope
 
-## Local smoke test
-
-```bash
-cd verihyq_colab_suite
-pip install -r requirements_core.txt
-PYTHONPATH=. python experiments/run_smoke_suite.py --config configs/smoke.yaml
-```
-
-Optional Qiskit smoke test:
-
-```bash
-pip install -U -r requirements_qiskit.txt
-PYTHONPATH=. python experiments/run_smoke_suite.py --config configs/smoke.yaml --with_qiskit
-```
-
-## Main Colab Pro run
-
-```bash
-cd /content/drive/MyDrive/verihyq_colab_suite
-PYTHONPATH=. python experiments/train_models.py --config configs/colab_pro.yaml --resume
-PYTHONPATH=. python experiments/run_verification.py --config configs/colab_pro.yaml
-PYTHONPATH=. python experiments/run_stability_reliability_crossing.py --config configs/colab_pro.yaml
-PYTHONPATH=. python experiments/run_reliability_sweep.py --config configs/colab_pro.yaml --resume
-PYTHONPATH=. python plotting/make_all_figures.py --config configs/colab_pro.yaml
-```
-
-## IBM/Qiskit pilot
-
-Run the Aer/Statevector semantic-equivalence pilot first:
-
-```bash
-PYTHONPATH=. python experiments/run_qiskit_reliability.py \
-  --config configs/ibm_pilot.yaml \
-  --mode aer_ideal \
-  --max_anchors 3 \
-  --shots 1024
-```
-
-For real hardware, set `IBM_QUANTUM_TOKEN` in the runtime, then run:
-
-```bash
-PYTHONPATH=. python experiments/run_qiskit_reliability.py \
-  --config configs/ibm_pilot.yaml \
-  --mode hardware \
-  --max_anchors 2 \
-  --shots 1024
-```
-
-If you want a specific backend, add:
-
-```bash
---backend_name BACKEND_NAME
-```
-
-## Output locations
-
-Smoke outputs:
-
-```text
-outputs_smoke/
-```
-
-Main outputs:
-
-```text
-/content/drive/MyDrive/verihyq_runs/main_outputs/
-```
-
-Important CSV files:
-
-```text
-csv/training_summary.csv
-csv/verification_target_summary.csv
-csv/verification_anchor_summary.csv
-csv/stability_reliability_crossing.csv
-csv/stability_reliability_crossing_pivot.csv
-csv/stability_reliability_crossing_empirical_pivot.csv
-csv/stability_reliability_crossing_cell_summary.csv
-csv/reliability_sweep.csv
-csv/reliability_sweep_grouped.csv
-csv/qiskit_reliability.csv
-```
-
-Important figures:
-
-```text
-figures/integrated_vs_isolated_<dataset>.png
-figures/robustness_tightness_scatter_<dataset>.png
-figures/crossing_pass_fail_heatmap_<dataset>.png
-figures/crossing_reliability_<dataset>.png
-figures/reliability_sweep_<dataset>.png
-```
-
-## Methodological notes
-
-- Robustness: same checkpoint, nearby input, same implementation.
-- Stability: same input, perturbed checkpoint/pipeline variant, no deployment-noise change.
-- Reliability: same input and reference checkpoint, changed implementation/execution condition.
-- Integrated drift: combined stress test. It is no longer floored by the max isolated branch, so amplification greater than one is empirical, not tautological.
-- In `aer_ideal` mode, `delta_semantic_equivalence` validates PyTorch-to-Qiskit translation. It is not hardware compile fidelity.
-- `delta_compile_exact` is populated only when a backend target is provided.
-- The finite-shot reliability certificate is intentionally conservative; compare `shot_term`, empirical TV, and certificate upper bounds in the output CSV before writing claims.
+VeriHyQ certifies distributional closeness under stated assumptions. It does **not** certify predictive accuracy, calibration, fairness, global optimality, quantum advantage, or hardware effects that have not been included in the declared deployment mismatch budget.

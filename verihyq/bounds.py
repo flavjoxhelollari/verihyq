@@ -4,7 +4,7 @@ Every numeric constant used by the checker is defined here exactly once,
 with its lemma-level justification, scope, and mode. The bound composer
 (`compose_chain`) walks an explicit tiered derivation that mirrors the
 paper's proof rules, and emits a machine-checkable proof trace that the
-independent re-checker (`verihyq.kernel_check`) can verify.
+separate Python arithmetic re-checker (`verihyq.kernel_check`) can verify.
 
 Tiers (matching the paper's three assertion tiers plus the implementation
 feature tier):

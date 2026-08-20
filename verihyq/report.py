@@ -3,7 +3,7 @@
 `write_html_report(audit_result, path)` emits a single static HTML file with
 no external assets: overall verdict banner, one card per certificate (bound
 vs tolerance gauge, vacuity flag, certified radius, confidence, dominant
-term, kernel re-check), the full proof-trace step table, the constants
+term, Python trace re-check), the full proof-trace step table, the constants
 table with modes/provenance, and the declared assumptions. This is the
 "pre-deployment checker" artifact a reviewer or operator can open anywhere.
 """
@@ -94,7 +94,7 @@ def _cert_card(cert: Dict[str, Any]) -> str:
     status = cert.get("status", "FAIL")
     kernel = cert.get("kernel_verdict", "n/a")
     badge = f'<span class="badge" style="background:{VERDICT_COLORS.get(status, "#57606a")}">{_esc(status)}</span>'
-    kbadge = f'<span class="badge" style="background:{KERNEL_COLORS.get(kernel, "#57606a")}">kernel: {_esc(kernel)}</span>'
+    kbadge = f'<span class="badge" style="background:{KERNEL_COLORS.get(kernel, "#57606a")}">trace: {_esc(kernel)}</span>'
     extra = ""
     if cert.get("property") == "robustness" and cert.get("certified_radius") is not None:
         extra += f'<div><b>certified radius r*</b> {_fmt(cert["certified_radius"])}</div>'
@@ -135,9 +135,24 @@ def render_audit_html(audit: Dict[str, Any]) -> str:
     cards = "".join(_cert_card(c) for c in audit.get("certificates", []))
     emp = audit.get("empirical", {})
     emp_html = ""
+    local_html = ""
+    li = (emp or {}).get("local_lipschitz")
+    if li and li.get("applied"):
+        local_html = (
+            f'<div class="warnnote" style="background:#dafbe1;border-color:#1a7f3766">'
+            f'Local Lipschitz certificate applied: L_feature '
+            f'{_fmt(li.get("L_feature_global"))} &rarr; {_fmt(li.get("L_feature_local"))} '
+            f'(&times;{_fmt(li.get("ratio_local_global"))}) over the &#8467;2 ball of radius '
+            f'{_fmt(li.get("radius_l2"))} around {_esc(li.get("n_anchors"))} anchors. '
+            f'The robustness claim is <b>anchor-local</b>.</div>'
+        )
     if emp:
-        emp_rows = "".join(f"<tr><td class=mono>{_esc(k)}</td><td class=mono>{_fmt(v)}</td></tr>" for k, v in emp.items())
-        emp_html = f"<h2>Empirical stress tests (lower-bound evidence only)</h2><table>{emp_rows}</table>"
+        emp_rows = "".join(
+            f"<tr><td class=mono>{_esc(k)}</td><td class=mono>{_fmt(v)}</td></tr>"
+            for k, v in emp.items() if k != "local_lipschitz"
+        )
+        if emp_rows:
+            emp_html = f"<h2>Empirical stress tests (lower-bound evidence only)</h2><table>{emp_rows}</table>"
     kc = audit.get("kernel_check", {})
     return f"""<!doctype html><html><head><meta charset="utf-8">
 <title>VeriHyQ pre-deployment audit — {_esc(Path(str(audit.get('checkpoint',''))).name)}</title>
@@ -145,8 +160,9 @@ def render_audit_html(audit: Dict[str, Any]) -> str:
 <h1>VeriHyQ pre-deployment audit</h1>
 <div class="sub">checkpoint <span class=mono>{_esc(audit.get('checkpoint'))}</span> ·
 runtime {_fmt(audit.get('runtime_sec'))}s ·
-kernel re-check {kc.get('n_verified', 0)}/{kc.get('n_certificates', 0)} verified</div>
+Python trace re-check {kc.get('n_verified', 0)}/{kc.get('n_certificates', 0)} verified</div>
 <div class="banner" style="background:{VERDICT_COLORS.get(overall, '#57606a')}">Overall verdict: {_esc(overall)}</div>
+{local_html}
 <div class="cards">{cards}</div>
 {emp_html}
 <h2>Declared tolerance spec &amp; deployment envelope</h2><table>{spec_rows}</table>
