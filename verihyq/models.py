@@ -21,6 +21,7 @@ from .statevector import (
 )
 from .bounds import assemble_constants
 from .utils import spectral_norm_matrix
+from .manifest import load_checkpoint_payload, validate_state_dict_against_model
 
 
 @dataclass
@@ -124,20 +125,7 @@ class HybridQMLClassifier(nn.Module):
         z_hat = sample_z_expectations_from_probs(probs_bits, self.cfg.n_qubits, shots=int(shots))
         return F.softmax(self.readout(z_hat), dim=1)
 
-    def constants(
-        self,
-        noise_eta: float = 1.0,
-        encoder_mode: str = "pure_state_tight",
-        softmax_mode: str = "tight",
-    ) -> Dict[str, float]:
-        """Certified constants for the audit chain (see verihyq.bounds).
-
-        The feature map folds the angle scale alpha into L_feature
-        (lipschitz_upper multiplies by angle_scale), so alpha=1.0 is passed
-        to assemble_constants. The reference state is |0...0>, a pure
-        product state, so encoder_mode='pure_state_tight' is sound; pass
-        'legacy_sqrtd' to reproduce the looser draft constants.
-        """
+    def constants(self, noise_eta: float = 1.0, encoder_mode: str = "pure_state_tight", softmax_mode: str = "tight") -> Dict[str, float]:
         return assemble_constants(
             l_feature=self.feature.lipschitz_upper(),
             n_qubits=self.cfg.n_qubits,
@@ -170,16 +158,36 @@ def make_model_from_meta(meta: Dict, model_cfg: Dict, n_qubits: int, depth: int)
 
 
 def checkpoint_payload(model: HybridQMLClassifier, meta: Dict, train_info: Dict) -> Dict:
-    return {"state_dict": model.state_dict(), "model_config": model.cfg.__dict__, "dataset_meta": meta, "train_info": train_info}
+    arch_id = f"torch_{model.cfg.architecture}_ry_statevector_linear_softmax"
+    dataset_meta = dict(meta or {})
+    dataset_meta.setdefault("input_lo", 0.0)
+    dataset_meta.setdefault("input_hi", 1.0)
+    return {
+        "schema_version": "verihyq-checkpoint-v1",
+        "architecture_id": arch_id,
+        "state_dict": {k: v.detach().cpu() for k, v in model.state_dict().items()},
+        "model_config": {**model.cfg.__dict__, "architecture_id": arch_id},
+        "dataset_meta": dataset_meta,
+        "train_info": dict(train_info or {}),
+        "manifest": {
+            "schema_version": "verihyq-manifest-v1",
+            "architecture_id": arch_id,
+            "dataset_name": dataset_meta.get("name", "unknown"),
+            "input_shape": [model.cfg.input_channels, model.cfg.image_size, model.cfg.image_size],
+            "input_dim": model.cfg.input_dim,
+            "num_classes": model.cfg.num_classes,
+            "n_qubits": model.cfg.n_qubits,
+            "depth": model.cfg.depth,
+            "angle_scale": model.cfg.angle_scale,
+        },
+    }
 
 
 def load_checkpoint_model(path: str, device: torch.device) -> tuple[HybridQMLClassifier, Dict]:
-    try:
-        ckpt = torch.load(path, map_location=device, weights_only=False)
-    except TypeError:
-        ckpt = torch.load(path, map_location=device)
-    cfg = ModelConfig(**ckpt["model_config"])
+    ckpt = load_checkpoint_payload(path, map_location=device)
+    cfg = ModelConfig(**{k: ckpt["model_config"][k] for k in ModelConfig.__dataclass_fields__.keys()})
     model = HybridQMLClassifier(cfg).to(device)
-    model.load_state_dict(ckpt["state_dict"])
+    validate_state_dict_against_model(ckpt["state_dict"], model)
+    model.load_state_dict(ckpt["state_dict"], strict=True)
     model.eval()
     return model, ckpt

@@ -3,7 +3,7 @@
 This is the user-facing entry point of VeriHyQ as a tool: load a frozen
 checkpoint, declare tolerances and a deployment envelope, and get back a
 bundle of proof-backed certificates with PASS/WARN/FAIL verdicts, certified
-robustness radii, vacuity flags, and an independent kernel re-check —
+robustness radii, vacuity flags, and a separate Python arithmetic trace re-check —
 without retraining anything and without needing the training data.
 
     from verihyq.checker import ToleranceSpec, audit_checkpoint
@@ -28,6 +28,7 @@ import torch
 
 from .certificates import make_certificate
 from .kernel_check import check_certificate
+from .manifest import input_bounds_from_meta, validate_anchor_tensor
 from .models import load_checkpoint_model
 from .reliability import reliability_terms
 from .utils import ensure_dir, get_device, save_json
@@ -45,27 +46,52 @@ SPEC_VERSION = "verihyq-tolerance-spec-v1"
 class ToleranceSpec:
     """Everything the auditor declares about the requested guarantee."""
 
-    # Tolerances (TV).
     tau_robust: float = 0.05
     tau_stability: float = 0.05
     tau_reliability: float = 0.05
-    # Robustness envelope.
     radius_l2: float = 0.1
-    # Stability envelope: relative parameter drift used to realize the variant.
     parameter_drift_frac: float = 0.01
-    # Reliability/deployment envelope.
+    input_lo: float = 0.0
+    input_hi: float = 1.0
     noise_p_ref: float = 0.0
     noise_p_dep: float = 0.01
     shots: int = 4096
     readout_error: float = 0.0
-    beta: float = 1e-3  # failure budget of the high-probability shot bound
-    shot_bound_mode: str = "hoeffding"  # 'hoeffding' | 'categorical'
-    # Constant modes (see verihyq.bounds).
+    beta: float = 1e-3
+    shot_bound_mode: str = "hoeffding"
     encoder_mode: str = "pure_state_tight"
     softmax_mode: str = "tight"
-    # Misc.
+    constant_source: str = "global"
     seed: int = 0
     spec_version: str = SPEC_VERSION
+
+    def __post_init__(self) -> None:
+        for name in ("tau_robust", "tau_stability", "tau_reliability"):
+            value = float(getattr(self, name))
+            if not 0.0 <= value <= 1.0:
+                raise ValueError(f"{name} must lie in [0,1], got {value}")
+        if float(self.radius_l2) < 0.0:
+            raise ValueError("radius_l2 must be non-negative")
+        if float(self.parameter_drift_frac) < 0.0:
+            raise ValueError("parameter_drift_frac must be non-negative")
+        if not float(self.input_lo) < float(self.input_hi):
+            raise ValueError("input_lo must be strictly smaller than input_hi")
+        for name in ("noise_p_ref", "noise_p_dep", "readout_error"):
+            value = float(getattr(self, name))
+            if not 0.0 <= value <= 1.0:
+                raise ValueError(f"{name} must lie in [0,1], got {value}")
+        if int(self.shots) <= 0:
+            raise ValueError("shots must be a positive integer")
+        if not 0.0 < float(self.beta) < 1.0:
+            raise ValueError("beta must lie strictly between 0 and 1")
+        if self.shot_bound_mode not in {"hoeffding", "categorical"}:
+            raise ValueError("shot_bound_mode must be 'hoeffding' or 'categorical'")
+        if self.encoder_mode not in {"pure_state_tight", "legacy_sqrtd"}:
+            raise ValueError("encoder_mode must be 'pure_state_tight' or 'legacy_sqrtd'")
+        if self.softmax_mode not in {"tight", "legacy"}:
+            raise ValueError("softmax_mode must be 'tight' or 'legacy'")
+        if self.constant_source not in {"global", "local"}:
+            raise ValueError("constant_source must be 'global' or 'local'")
 
     def to_dict(self) -> Dict[str, Any]:
         return asdict(self)
@@ -109,7 +135,6 @@ class AuditResult:
             return "(no certificates)"
         cols = ["property", "bound", "bound_clipped", "tolerance", "verdict", "vacuous",
                 "confidence", "certified_radius", "dominant_term", "empirical_tv", "kernel"]
-
         def fmt(v: Any) -> str:
             if v is None:
                 return "-"
@@ -118,7 +143,6 @@ class AuditResult:
             if isinstance(v, float):
                 return f"{v:.6g}"
             return str(v)
-
         table = [cols] + [[fmt(r[c]) for c in cols] for r in rows]
         widths = [max(len(row[i]) for row in table) for i in range(len(cols))]
         lines = []
@@ -127,7 +151,7 @@ class AuditResult:
             if j == 0:
                 lines.append("  ".join("-" * w for w in widths))
         lines.append("")
-        lines.append(f"OVERALL: {self.overall_verdict}   (kernel re-check: "
+        lines.append(f"OVERALL: {self.overall_verdict}   (trace re-check: "
                      f"{'ALL VERIFIED' if self.kernel_check.get('all_verified') else 'REJECTIONS PRESENT'})")
         return "\n".join(lines)
 
@@ -146,29 +170,57 @@ def audit_checkpoint(
     random_trials: int = 64,
     reliability_repeats: int = 8,
 ) -> AuditResult:
-    """Audit one frozen checkpoint against a tolerance spec."""
     t0 = time.time()
     dev = get_device(device) if isinstance(device, str) else device
     model, ckpt = load_checkpoint_model(str(ckpt_path), dev)
     model.eval()
+
+    meta = ckpt.get("dataset_meta", {}) or {}
+    dataset = str(meta.get("name", "unknown"))
+    meta_lo, meta_hi = input_bounds_from_meta(meta, default_lo=spec.input_lo, default_hi=spec.input_hi)
+    input_lo = float(spec.input_lo if spec.input_lo != 0.0 or "input_lo" not in meta else meta_lo)
+    input_hi = float(spec.input_hi if spec.input_hi != 1.0 or "input_hi" not in meta else meta_hi)
+    if input_lo >= input_hi:
+        raise ValueError(f"invalid input domain [{input_lo}, {input_hi}]")
+
+    if anchors_x is not None and anchors_x.numel() > 0:
+        anchors_x = validate_anchor_tensor(
+            anchors_x, input_dim=model.cfg.input_dim,
+            input_lo=input_lo, input_hi=input_hi, strict_domain=True,
+        )
 
     constants = model.constants(
         noise_eta=1.0,
         encoder_mode=spec.encoder_mode,
         softmax_mode=spec.softmax_mode,
     )
-    meta = ckpt.get("dataset_meta", {}) or {}
-    dataset = str(meta.get("name", "unknown"))
+    cert_scope = "global"
+    local_info: Dict[str, Any] = {}
+    if str(spec.constant_source) == "local":
+        if anchors_x is None or anchors_x.numel() == 0:
+            raise ValueError(
+                "constant_source='local' requires a non-empty anchors_x tensor; "
+                "use constant_source='global' or provide anchors"
+            )
+        from .local_lipschitz import local_constants as _local_constants
+        constants, lres = _local_constants(
+            model, anchors_x.to(dev), spec.radius_l2,
+            noise_eta=1.0, encoder_mode=spec.encoder_mode, softmax_mode=spec.softmax_mode,
+            input_lo=input_lo, input_hi=input_hi,
+        )
+        cert_scope = "local"
+        local_info = {"requested": True, "applied": True, **lres.to_dict()}
+        local_info.pop("per_anchor_L", None)
+    constants["input_lo"] = input_lo
+    constants["input_hi"] = input_hi
     seed = int(ckpt.get("train_info", {}).get("seed", spec.seed))
 
-    # Realize the stability variant and its certified function-space budgets.
     pert_model, drift_terms = perturb_model_parameters(model, spec.parameter_drift_frac, seed=spec.seed + 17)
     rel_terms = reliability_terms(
         model, spec.noise_p_ref, spec.noise_p_dep, spec.shots,
         readout_error=spec.readout_error, beta=spec.beta, shot_bound_mode=spec.shot_bound_mode,
     )
 
-    # Optional empirical stress tests (never change the verdict).
     emp: Dict[str, Any] = {}
     e_rob = e_stab = e_rel = None
     if empirical and anchors_x is not None and anchors_x.numel() > 0:
@@ -198,7 +250,8 @@ def audit_checkpoint(
             dataset=dataset, seed=seed, checkpoint=Path(ckpt_path).name,
             n_qubits=model.cfg.n_qubits, depth=model.cfg.depth, anchor_id=-1,
             radius_l2=spec.radius_l2, kind=kind, tolerance=tol,
-            empirical_tv=etv, constants=constants, terms=terms, scope="global",
+            empirical_tv=etv, constants=constants, terms=terms,
+            scope=(cert_scope if kind == "robustness" else "global"),
         ).to_dict()
         kv = check_certificate(cert)
         cert["kernel_verdict"] = kv.verdict
@@ -211,6 +264,10 @@ def audit_checkpoint(
         "all_verified": all(c["kernel_verdict"] == "VERIFIED" for c in certs),
     }
     overall = max((c["status"] for c in certs), key=lambda s: _VERDICT_RANK.get(s, 2))
+    if not kernel_summary["all_verified"]:
+        overall = "FAIL"
+    if local_info:
+        emp = {**emp, "local_lipschitz": local_info}
     return AuditResult(
         checkpoint=str(ckpt_path),
         spec=spec.to_dict(),

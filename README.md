@@ -1,127 +1,50 @@
-# VeriHyQ Colab Suite
+# VeriHyQ
 
-This is a modular Colab-ready experiment suite for the VeriHyQ formal verification project.
+**Proof-backed pre-deployment auditing for hybrid quantum–classical ML pipelines.**
 
-It includes the code needed for the revised paper:
+VeriHyQ audits a frozen hybrid QML checkpoint without retraining it and reports three distinct trust properties:
 
-1. pure robustness, pure stability, pure reliability, and honest integrated-drift branches;
-2. multiclass support with top-1/top-2 boundary anchor selection;
-3. calibration/evaluation anchor splitting, with `A_const` used for diagnostic local-constant estimation;
-4. stability/reliability crossing experiments with both certificate and empirical pass/fail cells;
-5. simulated reliability sweeps with finite-shot and readout-error terms;
-6. Qiskit/Aer/IBM Runtime reliability deployment utilities with QPY artifact export;
-7. paper figures and LaTeX table generation;
-8. small offline synthetic smoke tests.
+- **Robustness** — same pipeline, nearby inputs.
+- **Stability** — same input, nearby pipeline variant.
+- **Reliability** — same input, deployed implementation versus a designated reference.
 
-## Folder location in Colab
+The compact web checker surfaces the overall verdict, certified robustness radius, all three certificates, a radius profile, local-bound provenance, and a separate arithmetic trace re-check. Detailed proof traces and constants remain inspectable below the fold.
 
-Copy or unzip this folder to:
+> **Trust boundary.** The Python trace re-checker recomputes derivation arithmetic and verdict consistency from the stored proof trace, given the supplied side conditions. It is not a completed machine-checked proof kernel or Isabelle/HOL mechanization.
 
-```text
-/content/drive/MyDrive/verihyq_colab_suite
-```
-
-Then run the cells in `COLAB_CELLS.md`, or use the commands below.
-
-## Local smoke test
+## Run locally
 
 ```bash
-cd verihyq_colab_suite
-pip install -r requirements_core.txt
-PYTHONPATH=. python experiments/run_smoke_suite.py --config configs/smoke.yaml
+python -m venv .venv
+source .venv/bin/activate
+pip install -r requirements.txt
+PYTHONPATH=. streamlit run app/streamlit_app.py
 ```
 
-Optional Qiskit smoke test:
+The app includes a deterministic synthetic demo, so it opens without downloading data or training a model.
+
+## Hosted playground
 
 ```bash
-pip install -U -r requirements_qiskit.txt
-PYTHONPATH=. python experiments/run_smoke_suite.py --config configs/smoke.yaml --with_qiskit
+VERIHYQ_PUBLIC_DEMO=1 \
+VERIHYQ_GITHUB_URL="https://github.com/flavjoxhelollari/verihyq" \
+PYTHONPATH=. streamlit run app/streamlit_app.py
 ```
 
-## Main Colab Pro run
+Hosted demo mode disables arbitrary checkpoint uploads and server filesystem paths. To audit your own checkpoint, clone the repository and run locally.
+
+## CLI
 
 ```bash
-cd /content/drive/MyDrive/verihyq_colab_suite
-PYTHONPATH=. python experiments/train_models.py --config configs/colab_pro.yaml --resume
-PYTHONPATH=. python experiments/run_verification.py --config configs/colab_pro.yaml
-PYTHONPATH=. python experiments/run_stability_reliability_crossing.py --config configs/colab_pro.yaml
-PYTHONPATH=. python experiments/run_reliability_sweep.py --config configs/colab_pro.yaml --resume
-PYTHONPATH=. python plotting/make_all_figures.py --config configs/colab_pro.yaml
+verihyq check --checkpoint /path/to/checkpoint.pt --tau-robust 0.05 --tau-stability 0.05 --tau-reliability 0.05 --radius 0.02 --shots 4096
 ```
 
-## IBM/Qiskit pilot
+For a certified local feature-map bound, provide anchors and select `local` as the constant source. Local certificates are scoped to the declared anchor neighborhoods. Empirical stress tests, when enabled, never determine the formal verdict.
 
-Run the Aer/Statevector semantic-equivalence pilot first:
+## Safe artifact loading
 
-```bash
-PYTHONPATH=. python experiments/run_qiskit_reliability.py \
-  --config configs/ibm_pilot.yaml \
-  --mode aer_ideal \
-  --max_anchors 3 \
-  --shots 1024
-```
+Local `.pt/.pth` artifacts are loaded with `torch.load(..., weights_only=True)`, NumPy anchors use `allow_pickle=False`, and checkpoint schema/tensor shapes are validated before state loading. The hosted playground does not accept visitor model uploads.
 
-For real hardware, set `IBM_QUANTUM_TOKEN` in the runtime, then run:
+## Scope
 
-```bash
-PYTHONPATH=. python experiments/run_qiskit_reliability.py \
-  --config configs/ibm_pilot.yaml \
-  --mode hardware \
-  --max_anchors 2 \
-  --shots 1024
-```
-
-If you want a specific backend, add:
-
-```bash
---backend_name BACKEND_NAME
-```
-
-## Output locations
-
-Smoke outputs:
-
-```text
-outputs_smoke/
-```
-
-Main outputs:
-
-```text
-/content/drive/MyDrive/verihyq_runs/main_outputs/
-```
-
-Important CSV files:
-
-```text
-csv/training_summary.csv
-csv/verification_target_summary.csv
-csv/verification_anchor_summary.csv
-csv/stability_reliability_crossing.csv
-csv/stability_reliability_crossing_pivot.csv
-csv/stability_reliability_crossing_empirical_pivot.csv
-csv/stability_reliability_crossing_cell_summary.csv
-csv/reliability_sweep.csv
-csv/reliability_sweep_grouped.csv
-csv/qiskit_reliability.csv
-```
-
-Important figures:
-
-```text
-figures/integrated_vs_isolated_<dataset>.png
-figures/robustness_tightness_scatter_<dataset>.png
-figures/crossing_pass_fail_heatmap_<dataset>.png
-figures/crossing_reliability_<dataset>.png
-figures/reliability_sweep_<dataset>.png
-```
-
-## Methodological notes
-
-- Robustness: same checkpoint, nearby input, same implementation.
-- Stability: same input, perturbed checkpoint/pipeline variant, no deployment-noise change.
-- Reliability: same input and reference checkpoint, changed implementation/execution condition.
-- Integrated drift: combined stress test. It is no longer floored by the max isolated branch, so amplification greater than one is empirical, not tautological.
-- In `aer_ideal` mode, `delta_semantic_equivalence` validates PyTorch-to-Qiskit translation. It is not hardware compile fidelity.
-- `delta_compile_exact` is populated only when a backend target is provided.
-- The finite-shot reliability certificate is intentionally conservative; compare `shot_term`, empirical TV, and certificate upper bounds in the output CSV before writing claims.
+VeriHyQ certifies distributional closeness under explicit assumptions and declared budgets. It does **not** certify predictive accuracy, calibration, fairness, global optimality, quantum advantage, or hardware effects absent from the modeled deployment envelope.
