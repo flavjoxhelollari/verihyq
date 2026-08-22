@@ -14,6 +14,8 @@ The compact web checker surfaces the overall verdict, certified robustness radiu
 
 ## Run locally
 
+Use Python **3.11 or 3.12** for the checker environment.
+
 ```bash
 python -m venv .venv
 source .venv/bin/activate
@@ -23,7 +25,25 @@ PYTHONPATH=. streamlit run app/streamlit_app.py
 
 The app includes a deterministic synthetic demo, so it opens without downloading data or training a model.
 
-## Hosted playground
+## Streamlit Community Cloud
+
+Deploy from:
+
+- Repository: `flavjoxhelollari/verihyq`
+- Branch: `main`
+- Entry point: `app/streamlit_app.py`
+- Python: **3.11** recommended
+
+In **Advanced settings → Secrets**, add:
+
+```toml
+VERIHYQ_PUBLIC_DEMO = "1"
+VERIHYQ_GITHUB_URL = "https://github.com/flavjoxhelollari/verihyq"
+```
+
+Do not deploy this Altair-5 UI on Python 3.14; use Python 3.11/3.12 instead.
+
+For a local hosted-style run:
 
 ```bash
 VERIHYQ_PUBLIC_DEMO=1 \
