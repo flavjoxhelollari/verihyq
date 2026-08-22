@@ -1,5 +1,7 @@
 # VeriHyQ
 
+[![Open in Streamlit](https://static.streamlit.io/badges/streamlit_badge_black_white.svg)](https://verihyq.streamlit.app/)
+
 **Proof-backed pre-deployment auditing for hybrid quantum–classical ML pipelines.**
 
 VeriHyQ audits a frozen hybrid QML checkpoint without retraining it and reports three distinct trust properties:
@@ -11,6 +13,10 @@ VeriHyQ audits a frozen hybrid QML checkpoint without retraining it and reports 
 The compact web checker surfaces the overall verdict, certified robustness radius, all three certificates, a radius profile, local-bound provenance, and a separate arithmetic trace re-check. Detailed proof traces and constants remain inspectable below the fold.
 
 > **Trust boundary.** The Python trace re-checker recomputes derivation arithmetic and verdict consistency from the stored proof trace, given the supplied side conditions. It is not a completed machine-checked proof kernel or Isabelle/HOL mechanization.
+
+## Live playground
+
+Try it at **https://verihyq.streamlit.app/**. The hosted version uses a deterministic synthetic demo and does not accept visitor checkpoint uploads.
 
 ## Run locally
 
