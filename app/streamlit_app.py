@@ -24,7 +24,7 @@ GITHUB = os.getenv("VERIHYQ_GITHUB_URL", "https://github.com/flavjoxhelollari/ve
 st.set_page_config(page_title="VeriHyQ checker", page_icon="✓", layout="wide", initial_sidebar_state="collapsed")
 OK, WARN, BAD = "#1a7f37", "#9a6700", "#cf222e"
 BLUE, ORANGE, GREEN = "#4c72b0", "#dd8452", "#55a868"
-INK, MUTED, LINE = "#24292f", "#66707a", "#d8dee4"
+INK, MUTED, LINE, BG = "#24292f", "#66707a", "#d8dee4", "#f6f8fa"
 COLOR = {"PASS": OK, "WARN": WARN, "FAIL": BAD}
 
 st.markdown(f"""
@@ -44,31 +44,49 @@ st.markdown(f"""
 .sub{{font-size:10.8px;color:{MUTED};margin-top:3px;line-height:1.35}}
 .cert{{padding:10px 12px;min-height:108px}}
 .chead{{display:flex;justify-content:space-between;gap:8px;align-items:center}}
-.cname{{font-size:14px;font-weight:700;color:{INK}}}.ctx{{font-size:10.5px;color:{MUTED}}}
+.cname{{font-size:14px;font-weight:700;color:{INK}}}
+.ctx{{font-size:10.5px;color:{MUTED}}}
 .pill{{font-size:10px;color:white;font-weight:750;border-radius:999px;padding:2px 7px}}
-.num{{display:flex;justify-content:space-between;align-items:flex-end;margin-top:7px}}.bound{{font-size:20px;font-weight:750;color:{INK}}}
-.bar{{height:6px;background:#edf0f2;border-radius:999px;margin-top:7px;position:relative}}.fill{{height:6px;border-radius:999px}}.mark{{position:absolute;width:2px;top:-2px;bottom:-2px;background:{INK}}}
-.section{{display:flex;justify-content:space-between;align-items:baseline;margin-top:11px;margin-bottom:3px}}.stitle{{font-size:14.5px;font-weight:720;color:{INK}}}.note{{font-size:10.5px;color:{MUTED}}}
+.num{{display:flex;justify-content:space-between;align-items:flex-end;margin-top:7px}}
+.bound{{font-size:20px;font-weight:750;color:{INK}}}
+.bar{{height:6px;background:#edf0f2;border-radius:999px;margin-top:7px;position:relative}}
+.fill{{height:6px;border-radius:999px}}
+.mark{{position:absolute;width:2px;top:-2px;bottom:-2px;background:{INK}}}
+.section{{display:flex;justify-content:space-between;align-items:baseline;margin-top:11px;margin-bottom:3px}}
+.stitle{{font-size:14.5px;font-weight:720;color:{INK}}}.note{{font-size:10.5px;color:{MUTED}}}
 .strip{{border:1px solid {LINE};border-left-width:3px;border-radius:8px;padding:6px 9px;background:white;font-size:11px;color:{MUTED};margin-top:5px}}
 </style>
 """, unsafe_allow_html=True)
 
 RADII = (0.002,0.005,0.01,0.02,0.05,0.1,0.2,0.5)
 DEFAULT = dict(tau=.05, radius=.01, drift=.001, p_dep=.001, shots=16384, source="local")
-PRESETS = {"Passing audit": DEFAULT,"Break robustness": {**DEFAULT,"radius":.05},"Break stability": {**DEFAULT,"drift":.01},"Break reliability": {**DEFAULT,"p_dep":.01,"shots":4096},"Vacuous certificate": {**DEFAULT,"radius":.5,"source":"global"}}
+PRESETS = {
+    "Passing audit": DEFAULT,
+    "Break robustness": {**DEFAULT,"radius":.2},
+    "Break stability": {**DEFAULT,"drift":.03},
+    "Break reliability": {**DEFAULT,"p_dep":.02,"shots":4096},
+    "Large-radius failure": {**DEFAULT,"radius":.5,"source":"global"},
+}
 for k,v in DEFAULT.items(): st.session_state.setdefault(k,v)
 st.session_state.setdefault("scenario","Passing audit")
 
-def apply_preset(): st.session_state.update(PRESETS[st.session_state.scenario])
+def apply_preset():
+    st.session_state.update(PRESETS[st.session_state.scenario])
+
 def fmt(x):
     if x is None: return "—"
-    x=float(x); return "0" if x==0 else (f"{x:.4g}" if abs(x)>=1e-3 else f"{x:.2e}")
-def summary(label,value,sub,color=INK): return f"<div class='card'><div class='lab'>{label}</div><div class='val' style='color:{color}'>{value}</div><div class='sub'>{sub}</div></div>"
+    x=float(x)
+    return "0" if x==0 else (f"{x:.4g}" if abs(x)>=1e-3 else f"{x:.2e}")
+
+def summary(label,value,sub,color=INK):
+    return f"<div class='card'><div class='lab'>{label}</div><div class='val' style='color:{color}'>{value}</div><div class='sub'>{sub}</div></div>"
+
 def cert_card(c):
     status=c["status"]; b=float(c["bound"]); tau=float(c["tolerance"]); scale=max(b,tau,1e-12)*1.15
     fill=min(100,100*b/scale); mark=min(99,100*tau/scale); col=COLOR.get(status,MUTED)
     context={"robustness":"same pipeline · nearby inputs","stability":"same input · nearby pipeline","reliability":"deployment vs reference"}.get(c["property"],"")
-    foot=f"scope {c.get('scope','global')} · kernel {c.get('kernel_verdict','n/a')}" + (" · VACUOUS" if c.get("vacuous") else "")
+    foot=f"scope {c.get('scope','global')} · kernel {c.get('kernel_verdict','n/a')}"
+    if c.get("vacuous"): foot += " · VACUOUS"
     return f"<div class='cert'><div class='chead'><div><div class='cname'>{c['property'].capitalize()}</div><div class='ctx'>{context}</div></div><span class='pill' style='background:{col}'>{status}</span></div><div class='num'><div><div class='bound'>{fmt(b)}</div><div class='ctx'>certified TV bound</div></div><div class='ctx'>τ {fmt(tau)}</div></div><div class='bar'><div class='fill' style='width:{fill:.1f}%;background:{col}'></div><div class='mark' style='left:{mark:.1f}%'></div></div><div class='ctx' style='margin-top:5px'>{foot}</div></div>"
 
 @st.cache_resource(show_spinner=False)
@@ -84,7 +102,8 @@ def audit_cached(ckpt, anchors_bytes, spec):
 
 with st.sidebar:
     st.markdown("### Audit declarations")
-    mode="Demo model"; uploaded=anchors_up=None; path=""
+    mode="Demo model"
+    uploaded=anchors_up=None; path=""
     if not PUBLIC:
         mode=st.radio("Model",["Demo model","Upload","Path on disk"],index=0)
         if mode=="Upload":
@@ -117,7 +136,9 @@ spec=dict(tau_robust=float(tau),tau_stability=float(tau),tau_reliability=float(t
 try: result=audit_cached(ckpt,anchors_bytes,spec)
 except (ArtifactValidationError,ValueError) as e: st.error(f"Audit rejected: {e}"); st.stop()
 except Exception as e: st.exception(e); st.stop()
-certs=result["certificates"]; rob=next(c for c in certs if c["property"]=="robustness"); rstar=rob.get("certified_radius")
+
+certs=result["certificates"]; rob=next(c for c in certs if c["property"]=="robustness")
+rstar=rob.get("certified_radius")
 if source=="local": rstar=min(float(rstar),float(radius)) if rstar is not None else None
 kc=result.get("kernel_check",{}); ok=bool(kc.get("all_verified")); overall=result["overall_verdict"]
 cols=st.columns(3,gap="small")
@@ -132,7 +153,8 @@ for col,c in zip(cc,certs):
 if any(c.get("vacuous") for c in certs): st.error("Vacuous certificate: at least one raw TV bound is ≥ 1 and therefore uninformative.")
 
 if profile:
-    rows=[]; base={**spec,"tau_robust":.5,"tau_stability":.5,"tau_reliability":.5}
+    rows=[]
+    base={**spec,"tau_robust":.5,"tau_stability":.5,"tau_reliability":.5}
     for r in RADII:
         s={**base,"radius_l2":r}; rr=audit_cached(ckpt,anchors_bytes,s); c=next(x for x in rr["certificates"] if x["property"]=="robustness"); rows.append({"radius":r,"bound":float(c["bound"]),"plot":max(min(float(c["bound"]),1),1e-5)})
     df=pd.DataFrame(rows); passing=df[df.bound<=tau]; grid_r=float(passing.radius.max()) if len(passing) else 0.0
@@ -141,9 +163,11 @@ if profile:
     chart=basec.mark_line(color=BLUE,strokeWidth=2.2)+basec.mark_point(color=BLUE,filled=True,size=42)+alt.Chart(pd.DataFrame({"y":[tau]})).mark_rule(color=INK,strokeDash=[5,4]).encode(y="y:Q")+alt.Chart(pd.DataFrame({"x":[radius]})).mark_rule(color=ORANGE,strokeDash=[3,3],strokeWidth=1.8).encode(x="x:Q")
     if grid_r>0: chart=chart+alt.Chart(pd.DataFrame({"x":[grid_r]})).mark_rule(color=GREEN,strokeWidth=1.8).encode(x="x:Q")
     st.altair_chart(chart.properties(height=235).configure_view(stroke=None),use_container_width=True)
+
 li=(result.get("empirical") or {}).get("local_lipschitz",{})
 if li.get("applied"):
     st.markdown(f"<div class='strip' style='border-left-color:{OK}'><strong style='color:{INK}'>Local feature bound</strong> · L_feature {fmt(li.get('L_global'))} → {fmt(li.get('L_local'))} ({float(li.get('ratio_local_global',1)):.2f}× global) · {li.get('n_anchors',0)} anchors · scope r={fmt(li.get('radius_l2'))}</div>",unsafe_allow_html=True)
+
 with st.expander("Audit details · proof traces · constants · downloads"):
     t1,t2,t3,t4=st.tabs(["Proof traces","Constants","Spec","Downloads"])
     with t1:
@@ -156,4 +180,5 @@ with st.expander("Audit details · proof traces · constants · downloads"):
         data=json.dumps({**result,"checkpoint":"demo" if PUBLIC else result.get("checkpoint")},indent=2,default=str)
         st.download_button("Download audit JSON",data,file_name="verihyq_audit.json",mime="application/json")
         st.download_button("Download HTML report",render_audit_html(result),file_name="verihyq_audit.html",mime="text/html")
+
 st.caption("PASS means the supplied proof-backed constants establish the requested distributional tolerance inside the declared envelope; it does not certify task accuracy or behavior outside the modeled variation.")
