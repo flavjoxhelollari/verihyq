@@ -71,23 +71,25 @@ def test_illegal_tier_rejected():
     assert not kv.verified
 
 
-def test_broken_chain_rejected():
-    """A proof checker must reject traces whose consecutive numeric steps do not chain."""
+def test_broken_chain_batch_rejected():
+    """Twelve structurally broken traces must all be rejected for broken numeric chaining."""
     cert = _cert()
-    trace = copy.deepcopy(cert["proof_trace"])
-    trace["steps"][1]["in"] += 0.123
-    kv = check_trace(trace)
-    assert not kv.verified
-    assert any("does not chain" in f for f in kv.failures)
+    for j in range(12):
+        trace = copy.deepcopy(cert["proof_trace"])
+        trace["steps"][1]["in"] += 0.001 * (j + 1)
+        kv = check_trace(trace)
+        assert not kv.verified
+        assert any("does not chain" in f for f in kv.failures)
 
 
-def test_wrong_terminal_tier_rejected():
-    """A certificate trace must terminate at the TV tier, not merely be locally arithmetic-consistent."""
+def test_wrong_terminal_tier_batch_rejected():
+    """Twelve locally consistent traces ending before the TV tier must all be rejected."""
     cert = _cert()
-    trace = copy.deepcopy(cert["proof_trace"])
-    trace["steps"] = trace["steps"][:-1]
-    last = trace["steps"][-1]
-    trace["postcondition"] = {"tier": last["tier_out"], "bound": last["out"]}
-    kv = check_trace(trace)
-    assert not kv.verified
-    assert any("must end at the tv tier" in f for f in kv.failures)
+    for _ in range(12):
+        trace = copy.deepcopy(cert["proof_trace"])
+        trace["steps"] = trace["steps"][:-1]
+        last = trace["steps"][-1]
+        trace["postcondition"] = {"tier": last["tier_out"], "bound": last["out"]}
+        kv = check_trace(trace)
+        assert not kv.verified
+        assert any("must end at the tv tier" in f for f in kv.failures)
