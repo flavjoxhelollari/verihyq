@@ -4,15 +4,17 @@
 
 **Proof-backed pre-deployment auditing for hybrid quantum–classical ML pipelines.**
 
-VeriHyQ audits a frozen hybrid QML checkpoint without retraining it and reports three distinct trust properties:
+The [decision verification example](review/README.md) checks whether the predicted label is preserved over a supplied angle region. It includes the proof generator, independent checker, matched subdivision records and scripts for the verification and scaling figures.
 
-- **Robustness** — same pipeline, nearby inputs.
-- **Stability** — same input, nearby pipeline variant.
-- **Reliability** — same input, deployed implementation versus a designated reference.
+The Streamlit app and CLI audit a frozen hybrid QML checkpoint without retraining it and report three distributional properties.
+
+- **Robustness** compares nearby inputs to the same pipeline.
+- **Stability** compares two pipeline variants on the same input.
+- **Reliability** compares a deployment with its reference on the same input.
 
 The compact web checker surfaces the overall verdict, certified robustness radius, all three certificates, a radius profile, local-bound provenance, and a separate arithmetic trace re-check. Detailed proof traces and constants remain inspectable below the fold.
 
-![VeriHyQ checker — passing audit](assets/verihyq_checker_pass.png)
+![VeriHyQ checker passing an audit](assets/verihyq_checker_pass.png)
 
 > **Trust boundary.** The Python trace re-checker recomputes derivation arithmetic and verdict consistency from the stored proof trace, given the supplied side conditions. It is not a completed machine-checked proof kernel or Isabelle/HOL mechanization.
 
@@ -51,7 +53,7 @@ VERIHYQ_PUBLIC_DEMO = "1"
 VERIHYQ_GITHUB_URL = "https://github.com/flavjoxhelollari/verihyq"
 ```
 
-Do not deploy this Altair-5 UI on Python 3.14; use Python 3.11/3.12 instead.
+Do not deploy this Altair-5 UI on Python 3.14. Use Python 3.11/3.12 instead.
 
 For a local hosted-style run:
 
@@ -77,4 +79,4 @@ Local `.pt/.pth` artifacts are loaded with `torch.load(..., weights_only=True)`,
 
 ## Scope
 
-VeriHyQ certifies distributional closeness under explicit assumptions and declared budgets. It does **not** certify predictive accuracy, calibration, fairness, global optimality, quantum advantage, or hardware effects absent from the modeled deployment envelope.
+VeriHyQ certifies distributional closeness under explicit assumptions and declared budgets. A decision proof is conditional on the supplied numerical premises and the encoder mapping every admissible input into the certified region. It does **not** certify predictive accuracy, calibration, fairness, global optimality, quantum advantage, or hardware effects absent from the modeled deployment envelope.
