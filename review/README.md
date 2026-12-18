@@ -36,7 +36,7 @@ python proof_diagram.py
 python figures.py
 ```
 
-The scripts produce four vector PDFs in the working directory. The figure scripts use the following records.
+The overview script copies the original framework PDF unchanged. The other two scripts render the proof diagram and the two results figures. The results figures use the following records.
 
 | File | Contents | What can be reproduced |
 |---|---|---|
