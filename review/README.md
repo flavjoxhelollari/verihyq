@@ -2,6 +2,8 @@
 
 The example takes an enclosure of the encoding angles and tests whether the reference class outscores every rival throughout that region. An independent checker replays a decision trace or a subdivision proof. The existing Streamlit application and CLI evaluate distributional bounds separately.
 
+[Reproduce the tables and figures](../docs/reproduction.md) · [Try the notebook](https://colab.research.google.com/github/flavjoxhelollari/verihyq/blob/main/examples/VeriHyQ.ipynb) · [Checkpoint audits](../docs/checkpoints.md)
+
 ## Quick start
 
 Run these commands from the repository root with Python 3.11 or 3.12. A clean virtual environment is recommended. No checkpoint download or IBM account is needed.
@@ -14,7 +16,13 @@ python example.py
 python verihyq_decision_checker.py example_trace.json
 ```
 
-The example maps a two-dimensional input to four times its displacement from the center. An input radius of 0.275 gives an angle radius of 1.1. The direct Circuit bound is inconclusive. Subdivision gives a proof with 12 leaves. The checker prints `Verified Certified` for the saved JSON. In this example the fidelity bound is already positive at the anchor. The comparison illustrates that either method can be useful on an individual input.
+An input radius of 0.275 gives an angle radius of 1.1. The direct Circuit bound is inconclusive. Subdivision gives a proof with 12 leaves. In this example the fidelity bound is already positive at the anchor.
+
+## Inspect the proof
+
+The example uses the map $a(x) = 4(x-x_0)$ centered at $x_0=(0.5,0.5)$. The encoder's operator norm is 4. For each rival $j$, the verifier bounds the gap $\ell_y(x)-\ell_j(x)$ throughout the supplied angle region. The independent checker accepts a positive decision only when every rival gap has a strictly positive lower bound.
+
+The output `Verified Certified` means that the checker accepted the trace and the bound proves the label. A valid trace can also say `Inconclusive`. An angle reversal needs a valid input witness before it establishes a pixel-level counterexample.
 
 ## What is checked
 
@@ -28,23 +36,6 @@ The example maps a two-dimensional input to four times its displacement from the
 
 [Classifier and verification framework](figures/overview_of_verihyq.pdf) · [Proof rules](figures/relational_proof_architecture.pdf) · [Subdivision by evaluation budget](figures/pca_subdivision.pdf) · [Scaling by radius](figures/scaling_by_radius.pdf)
 
-## Regenerate the figures
+## Reproduce the paper comparisons
 
-```sh
-python overview.py
-python proof_diagram.py
-python figures.py
-```
-
-The overview script copies the original framework PDF unchanged. The other two scripts render the proof diagram and the two results figures. The results figures use the following records.
-
-| File | Contents | What can be reproduced |
-|---|---|---|
-| `subdivision.csv` | Paired search outcomes for learned and PCA encoders at input radius 0.5. Each task and encoder has 400 cases and two methods. | All counts in the matched subdivision figure at caps of 1, 64, 256, 1024 and 4096. |
-| `scaling.csv` | Aggregate counts from the PCA radius table for four to twelve qubits under a 256-box cap. | Certified accuracy curves at radii 0.1 and 0.5, with the additional radii preserved in the CSV. |
-
-The two binary tasks are MNIST 3 versus 8 and Fashion-MNIST T-shirt/top versus shirt. A case pairs one image with one checkpoint. In the subdivision CSV the case index is local to a task and encoder. C denotes Circuit and F denotes Fidelity. The completed field is the evaluation count at proof completion and is empty for other outcomes. The summary requires a correct prediction, an explicit certified outcome and completion within the cap. The upper bound excludes initially incorrect predictions and cases where either search found a reversing angle.
-
-The scaling CSV gives numerators and denominators, with 400 cases per task for four through ten qubits and 240 at twelve. The scaling figure uses matrix-free circuit bounds. The dense example above is intended for small circuits.
-
-These records reproduce the plotted comparisons. Training checkpoints, original image indices, device counts and full experiment traces are outside this directory. Replotting the data does not rerun training, the hardware experiments or the original model searches.
+From the repository root, run `python review/reproduce.py`. The [reproduction guide](../docs/reproduction.md) describes the CSV files, image groups, evaluation caps, confidence intervals and the scope of the public evidence.

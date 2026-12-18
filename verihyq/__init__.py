@@ -1,2 +1,7 @@
-"""VeriHyQ Colab experiment suite."""
-__version__ = "0.2.0"
+"""VeriHyQ distributional verification and checkpoint audits."""
+from importlib.metadata import PackageNotFoundError, version
+
+try:
+    __version__ = version("verihyq-checker")
+except PackageNotFoundError:
+    __version__ = "2.2.0"

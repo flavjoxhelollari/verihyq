@@ -10,9 +10,14 @@ readme = "README.md"
 requires-python = ">=3.10"
 dependencies = ["numpy>=1.26", "pandas>=2.1", "PyYAML>=6.0", "safetensors>=0.4", "torch>=2.2", "torchvision>=0.17"]
 
+[project.urls]
+Repository = "https://github.com/flavjoxhelollari/verihyq"
+Documentation = "https://github.com/flavjoxhelollari/verihyq/blob/main/review/README.md"
+Issues = "https://github.com/flavjoxhelollari/verihyq/issues"
+
 [project.optional-dependencies]
 app = ["streamlit>=1.38,<2", "altair>=5,<6"]
-test = ["pytest>=8"]
+test = ["pytest>=8", "matplotlib>=3.7", "mpmath>=1.3"]
 research = ["matplotlib>=3.7", "scikit-learn>=1.3", "scipy>=1.10", "tqdm>=4.66"]
 
 [project.scripts]
@@ -20,3 +25,4 @@ verihyq = "verihyq.cli:main"
 
 [tool.setuptools.packages.find]
 include = ["verihyq*"]
+

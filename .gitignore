@@ -1,0 +1,41 @@
+# Python environments and generated files
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.mplconfig/
+.ipynb_checkpoints/
+build/
+dist/
+.coverage
+htmlcov/
+
+# Local settings and credentials
+.env
+.env.*
+!.env.example
+.streamlit/secrets.toml
+.DS_Store
+
+# Input datasets, private model artifacts and generated reports
+/data/
+/audits/
+/outputs*/
+/checkpoints/
+/reproduction/
+*.pth
+*.pt
+*.safetensors
+*.qpy
+example_trace.json
+/review/*.pdf
+/review/reproduction/
+/review/*.png
+/pca_subdivision.*
+/scaling_by_radius.*
+/overview_of_verihyq.pdf
+/relational_proof_architecture.pdf

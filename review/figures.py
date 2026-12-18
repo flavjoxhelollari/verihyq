@@ -154,4 +154,5 @@ if __name__ == "__main__":
     for fig, name in [(budget_figure(records("subdivision.csv")), "pca_subdivision"),
                       (width_figure(records("scaling.csv")), "scaling_by_radius")]:
         fig.savefig(name + ".pdf", metadata={"CreationDate": None})
+        fig.savefig(name + ".png", dpi=180)
         plt.close(fig)

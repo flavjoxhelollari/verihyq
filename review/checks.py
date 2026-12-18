@@ -60,6 +60,12 @@ class Verification(unittest.TestCase):
 
 
 class Results(unittest.TestCase):
+    def test_noncertificate_at_first_box(self):
+        from reproduce import accepted
+        for status in ("unresolved", "angle_witness"):
+            row = {"correct": "1", "outcome": status, "completed": "1"}
+            self.assertFalse(accepted(row, 4096))
+
     def test_subdivision_counts(self):
         data = records("subdivision.csv")
         expected = {

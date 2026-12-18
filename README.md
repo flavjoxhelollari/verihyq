@@ -1,82 +1,70 @@
+<div align="center">
+
 # VeriHyQ
 
+**Formal Verification of Trustworthiness in Hybrid Quantum–Classical Machine Learning**
+
+[![Tests](https://github.com/flavjoxhelollari/verihyq/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/flavjoxhelollari/verihyq/actions/workflows/tests.yml)
+[![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/flavjoxhelollari/verihyq/blob/main/examples/VeriHyQ.ipynb)
 [![Open in Streamlit](https://static.streamlit.io/badges/streamlit_badge_black_white.svg)](https://verihyq.streamlit.app/)
 
-**Proof-backed pre-deployment auditing for hybrid quantum–classical ML pipelines.**
+[Reproduce the results](#reproduce-the-results) · [Proof example](review/README.md) · [Data and methods](docs/reproduction.md) · [Checkpoint audits](docs/checkpoints.md) · [Citation](#citation)
 
-The [decision verification example](review/README.md) checks whether the predicted label is preserved over a supplied angle region. It includes the proof generator, independent checker, matched subdivision records and scripts for the verification and scaling figures.
+</div>
 
-The Streamlit app and CLI audit a frozen hybrid QML checkpoint without retraining it and report three distributional properties.
+**Can any admissible edit change a classifier's prediction?** VeriHyQ bounds the score gap between the predicted class and every rival. If all lower bounds are positive, the label is preserved throughout the input region. An independent checker replays the derivation from its recorded premises.
 
-- **Robustness** compares nearby inputs to the same pipeline.
-- **Stability** compares two pipeline variants on the same input.
-- **Reliability** compares a deployment with its reference on the same input.
+The distinction between inputs and angles matters. A reversing angle can lie inside the encoder bounds even when no valid image reaches it. VeriHyQ reports verified predictions, confirmed input counterexamples and unresolved cases separately.
 
-The compact web checker surfaces the overall verdict, certified robustness radius, all three certificates, a radius profile, local-bound provenance, and a separate arithmetic trace re-check. Detailed proof traces and constants remain inspectable below the fold.
+[![The VeriHyQ proof rules, seven-stage hybrid classifier, automated checker and distributional guarantees](assets/overview_of_verihyq.png)](review/figures/overview_of_verihyq.pdf)
 
-![VeriHyQ checker passing an audit](assets/verihyq_checker_pass.png)
+## Reproduce the results
 
-> **Trust boundary.** The Python trace re-checker recomputes derivation arithmetic and verdict consistency from the stored proof trace, given the supplied side conditions. It is not a completed machine-checked proof kernel or Isabelle/HOL mechanization.
-
-## Live playground
-
-Try it at **https://verihyq.streamlit.app/**. The hosted version uses a deterministic synthetic demo and does not accept visitor checkpoint uploads.
-
-A controlled failure-state capture is also included at [`assets/verihyq_checker_fail.png`](assets/verihyq_checker_fail.png).
-
-## Run locally
-
-Use Python **3.11 or 3.12** for the checker environment.
+[Run the notebook in Colab](https://colab.research.google.com/github/flavjoxhelollari/verihyq/blob/main/examples/VeriHyQ.ipynb) or use Python 3.11 or 3.12 on a CPU. This example runs without a checkpoint download, GPU, IBM account or training job.
 
 ```bash
+git clone https://github.com/flavjoxhelollari/verihyq.git
+cd verihyq
 python -m venv .venv
 source .venv/bin/activate
-pip install -r requirements.txt
-PYTHONPATH=. streamlit run app/streamlit_app.py
+python -m pip install -r review/requirements.txt
+python review/reproduce.py
 ```
 
-The app includes a deterministic synthetic demo, so it opens without downloading data or training a model.
+The command checks a two-qubit proof, tests rejection of corrupted traces and reconstructs the comparisons from archived outcomes. Open `reproduction/matched.csv` for the main tables and `reproduction/paired.csv` for the paired differences and confidence intervals. The same directory contains the figures, example proof and input hashes.
 
-## Streamlit Community Cloud
+## What does the trained circuit add?
 
-Deploy from:
+Circuit and Fidelity use the same frozen models, images and encoder regions. Fidelity uses the starting score gap, the observable spectrum and the maximum encoded distance. Circuit also uses the trained observable to bound how the gap varies.
 
-- Repository: `flavjoxhelollari/verihyq`
-- Branch: `main`
-- Entry point: `app/streamlit_app.py`
-- Python: **3.11** recommended
+**Correct and certified predictions out of 400** at a pixel ℓ₂ radius of 0.5. Each comparison uses 80 images and five checkpoints. Bold indicates the larger count at each evaluation budget, including ties.
 
-In **Advanced settings → Secrets**, add:
+| Encoder | Task | Fidelity, one bound | Circuit, one bound | Fidelity, cap 4,096 | Circuit, cap 4,096 |
+|:--|:--|--:|--:|--:|--:|
+| Learned | MNIST 3 vs 8 | 42 | **110** | **187** | **187** |
+| Learned | Fashion-MNIST top vs shirt | 37 | **84** | 153 | **158** |
+| PCA | MNIST 3 vs 8 | 190 | **290** | 292 | **318** |
+| PCA | Fashion-MNIST top vs shirt | 174 | **265** | 256 | **278** |
 
-```toml
-VERIHYQ_PUBLIC_DEMO = "1"
-VERIHYQ_GITHUB_URL = "https://github.com/flavjoxhelollari/verihyq"
-```
+On learned MNIST, the single-bound gain is 17 percentage points. Subdivision closes that gap. Among 388 correct predictions, Circuit certifies 187, valid image edits reverse 59 and 142 remain open. The comparison measures verification coverage for fixed classifiers. It does not establish a predictive advantage or a runtime speedup.
 
-Do not deploy this Altair-5 UI on Python 3.14. Use Python 3.11/3.12 instead.
+| Matched subdivision | Scaling with circuit width |
+|:--:|:--:|
+| [![Certified cases across evaluation budgets](assets/pca_subdivision.png)](review/figures/pca_subdivision.pdf) | [![Certified accuracy from four to twelve qubits at radii 0.1 and 0.5](assets/scaling_by_radius.png)](review/figures/scaling_by_radius.pdf) |
+| [Paired outcomes](review/subdivision.csv) | [Counts and denominators](review/scaling.csv) |
 
-For a local hosted-style run:
+## Repository guide
 
-```bash
-VERIHYQ_PUBLIC_DEMO=1 \
-VERIHYQ_GITHUB_URL="https://github.com/flavjoxhelollari/verihyq" \
-PYTHONPATH=. streamlit run app/streamlit_app.py
-```
+| Goal | Start here |
+|:--|:--|
+| Build a proof or replay one independently | [Decision verifier and checker](review/README.md) |
+| Recompute tables, intervals and figures | [Reproduction guide](docs/reproduction.md) · [Notebook](examples/VeriHyQ.ipynb) |
+| Audit a frozen checkpoint for distributional robustness, stability and reliability | [Local CLI and Streamlit](docs/checkpoints.md) · [Demo](https://verihyq.streamlit.app/) |
+| Train or run distributional experiments | [Colab instructions](COLAB_CELLS.md) · [Experiments](experiments/) · [Configurations](configs/) |
+| Inspect the implementation and tests | [Python package](verihyq/) · [Test suite](tests/) · [Decision tests](review/checks.py) |
 
-Hosted demo mode disables arbitrary checkpoint uploads and server filesystem paths. To audit your own checkpoint, clone the repository and run locally.
+The decision checker assumes valid encoder bounds and simulator constants. Label preservation can hold for an incorrect prediction. The public records support the comparisons above. The original training checkpoints, image indices, full proof archive and raw IBM counts are outside this repository. See [scope and provenance](docs/reproduction.md#scope-and-provenance) for the exact boundary.
 
-## CLI
+## Citation
 
-```bash
-verihyq check --checkpoint /path/to/checkpoint.pt --tau-robust 0.05 --tau-stability 0.05 --tau-reliability 0.05 --radius 0.02 --shots 4096
-```
-
-For a certified local feature-map bound, provide anchors and select `local` as the constant source. Local certificates are scoped to the declared anchor neighborhoods. Empirical stress tests, when enabled, never determine the formal verdict.
-
-## Safe artifact loading
-
-Local `.pt/.pth` artifacts are loaded with `torch.load(..., weights_only=True)`, NumPy anchors use `allow_pickle=False`, and checkpoint schema/tensor shapes are validated before state loading. The hosted playground does not accept visitor model uploads.
-
-## Scope
-
-VeriHyQ certifies distributional closeness under explicit assumptions and declared budgets. A decision proof is conditional on the supplied numerical premises and the encoder mapping every admissible input into the certified region. It does **not** certify predictive accuracy, calibration, fairness, global optimality, quantum advantage, or hardware effects absent from the modeled deployment envelope.
+Use [CITATION.cff](CITATION.cff) to cite the software. Include the output of `git rev-parse HEAD` so readers can identify the code revision you used.

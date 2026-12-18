@@ -1,6 +1,8 @@
-# VeriHyQ Colab cell order
+# Distributional experiments in Colab
 
-Upload or unzip this folder to:
+For the decision verification tables and figures, use the [standalone CPU notebook](https://colab.research.google.com/github/flavjoxhelollari/verihyq/blob/main/examples/VeriHyQ.ipynb). The steps below are for fresh training and distributional experiments in Drive.
+
+Upload or unzip the repository into this Drive folder.
 
 ```text
 /content/drive/MyDrive/verihyq_colab_suite
@@ -11,7 +13,9 @@ Use a GPU runtime for the main run: **Runtime → Change runtime type → T4/A10
 ## 0. Mount Drive and enter project folder
 
 ```python
-%run colab_cells/00_mount_drive.py
+from google.colab import drive
+drive.mount('/content/drive')
+%cd /content/drive/MyDrive/verihyq_colab_suite
 ```
 
 ## 1. Install core dependencies
@@ -75,7 +79,7 @@ If Colab asks for a runtime restart after installing Qiskit, restart the runtime
 
 In `aer_ideal` mode, the output column `delta_semantic_equivalence` checks PyTorch-to-Qiskit semantic equivalence. It is not hardware compile fidelity.
 
-## 4. Main paper run
+## 4. Train and audit new checkpoints
 
 ```python
 %run colab_cells/20_main_train.py
@@ -117,7 +121,7 @@ Run the Aer/Statevector pilot first:
 %run colab_cells/31_ibm_aer_pilot.py
 ```
 
-For hardware, edit `colab_cells/30_set_ibm_token_template.py` first, then run:
+**Optional hardware submission.** Review the [pilot configuration](configs/ibm_pilot.yaml) and your account budget before proceeding. Cell 30 reads the token from the environment or a hidden prompt. Keep the token out of notebook source. Cell 32 submits real jobs that may consume device time.
 
 ```python
 %run colab_cells/30_set_ibm_token_template.py
@@ -137,3 +141,4 @@ PYTHONPATH=. python experiments/run_stability_reliability_crossing.py --config c
 PYTHONPATH=. python experiments/run_reliability_sweep.py --config configs/colab_pro.yaml --resume
 PYTHONPATH=. python plotting/make_all_figures.py --config configs/colab_pro.yaml
 ```
+

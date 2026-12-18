@@ -1,6 +1,6 @@
-# VeriHyQ patch notes
+# Historical notes on the distributional checker
 
-## v2.0.0 — full pre-deployment checker package
+These notes describe version 2.0.0. See the [current changelog](CHANGELOG.md) for subsequent changes.
 
 ### New modules
 
@@ -18,7 +18,7 @@
 
 ### Correctness fixes
 
-**R-ZExpExtract (missing lemma — highest priority):**
+**R-ZExpExtract (expectation extraction):**
 The draft code omitted the factor C_meas = 2√m bridging trace-distance (density-operator tier) to
 l2-distance (Z-expectation feature tier). The corrected sound chain is:
 
@@ -26,7 +26,7 @@ l2-distance (Z-expectation feature tier). The corrected sound chain is:
 
 For the reference encoder (d = m, pure-state-tight encoder, tight softmax):
 `C_meas × (tight encoder / legacy encoder) × (tight softmax / legacy softmax) = 2√m × (1/√m) × (1/2) = 1`,
-so the corrected tight numbers equal the legacy paper numbers. The LaTeX lemma to add is:
+so the corrected tight numbers equal the legacy paper numbers. The step follows from the following bound.
 
 > **Lemma A.1 (R-ZExpExtract).** For per-qubit Z Pauli observables and a
 > state ρ ∈ D(ℂ^{2^m}), the Z-expectation map z : ρ ↦ (Tr(Z_i ρ))_{i=1}^m
@@ -48,3 +48,4 @@ the readout factor. The legacy categorical TV bound is kept for comparison.
 Added: `bound_clipped`, `vacuous`, `confidence`, `certified_radius`, `scope`, `terms`,
 `proof_trace` (verihyq-trace-v2 with per-step tier labels), `schema_version`.
 The kernel re-checker verifies every stored certificate can be derived from its side-conditions.
+

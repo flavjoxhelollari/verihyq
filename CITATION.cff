@@ -1,0 +1,13 @@
+cff-version: 1.2.0
+message: "Please cite VeriHyQ if you use the software. Include the commit hash for the revision you ran."
+type: software
+title: "VeriHyQ: Formal verification of hybrid quantum-classical classifiers"
+authors:
+  - family-names: Xhelollari
+    given-names: Flavjo
+repository-code: "https://github.com/flavjoxhelollari/verihyq"
+keywords:
+  - formal verification
+  - quantum machine learning
+  - certified robustness
+  - quantum circuits
